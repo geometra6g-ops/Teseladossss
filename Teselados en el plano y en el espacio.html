@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teselados: ¿qué polígonos cubren el plano?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: estudio tranquilo de noche, preciso, en voseo
+   IDEA: un patio de baldosas de colores sobre papel cuadriculado oscuro; el vértice como lupa
+   PICTURE: polígonos de colores alrededor de un punto, con sus ángulos marcados y el mosaico apareciendo detrás
+   COLOUR and TYPE: azul noche; un color por polígono (coral, lavanda, ámbar, turquesa, rosa, verde); Inter
+   LAYOUT: título y pestañas arriba, dibujo a la izquierda y panel a la derecha; en celular se apilan */
+:root{color-scheme:dark;--bg:#0d111a;--panel:#131925;--line:#242d3d;--ink:#e8ebf2;--mute:#8a93a6;--coral:#ff7a59;--lav:#e1e4ff;--ok:#5fd39b;--bad:#ff5d5d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:28px 28px;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:auto;padding:22px max(4vw,14px) 48px}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.08;margin:0;font-weight:700;text-wrap:balance}
+h3{font-size:19px;margin:28px 0 10px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 18px}
+.tab,.btn,.opt{font:inherit;cursor:pointer;border:1px solid #2a3344;background:#161c28;color:#cfd5e1;border-radius:10px}
+.tab{padding:0 14px;min-height:42px;font-size:14px}
+.tab[aria-selected=true],.opt.on{background:var(--lav);color:#121826;border-color:var(--lav)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.left{display:flex;flex-direction:column;gap:8px}
+.fig{position:relative;background:#111723;border:1px solid var(--line);border-radius:14px;aspect-ratio:1/.92;overflow:hidden}
+.fig svg,.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none}
+.tag{position:absolute;top:10px;left:14px;right:14px;font-size:13px;color:var(--mute);font-weight:600;pointer-events:none}
+.side{display:flex;flex-direction:column;gap:10px}
+.bar{height:4px;background:#222a39;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--coral);transition:width .3s}
+.small{font-size:13px;color:var(--mute)}
+h2{font-size:20px;margin:2px 0 0}
+.eq{font-size:clamp(19px,2.6vw,24px);font-weight:700}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:14.5px}
+.card h4{margin:0 0 3px;font-size:13px;color:var(--mute);font-weight:600}
+.card.key{background:var(--lav);color:#151b2a;border-color:var(--lav)}.card.key h4{color:#50577a}
+.card.good{border-color:var(--ok)}.card.bad{border-color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+td,th{padding:5px 6px;border-bottom:1px solid #2a3344;text-align:left}
+th{color:var(--mute);font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.key td,.key th{border-color:#c5c9ea}.key th{color:#50577a}
+.nav{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.btn{min-height:44px;padding:0 16px;font-weight:600;font-size:15px}
+.btn.pri{background:var(--coral);border-color:var(--coral);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.opt{min-height:40px;padding:0 12px;font-size:14px}
+.pal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pal .opt{display:flex;align-items:center;gap:8px;padding:6px 10px;text-align:left;min-height:46px}
+.pal .opt small{display:block;color:inherit;opacity:.7;font-size:12px}
+.pal svg{flex:none}
+.lbl{font-weight:600;font-size:14px;margin-top:4px}
+.ok{color:var(--ok)}.no{color:var(--bad)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.cards .card{display:flex;gap:12px;align-items:flex-start}
+.cards svg{flex:none}
+.meter{height:10px;background:#222a39;border-radius:6px;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;background:var(--coral);transition:width .4s}
+.pane[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.bar i,.meter i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Teselados: ¿qué polígonos cubren el plano?</h1>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="teoria" aria-selected="true">1 · Teoría</button>
+    <button class="tab" role="tab" data-tab="vertice" aria-selected="false">2 · El vértice</button>
+    <button class="tab" role="tab" data-tab="mosaicos" aria-selected="false">3 · Armar mosaicos</button>
+    <button class="tab" role="tab" data-tab="kepler" aria-selected="false">4 · Teselado 3D</button>
+  </div>
+
+  <section class="pane" id="p-teoria">
+    <div class="grid">
+      <div class="left"><div class="fig"><svg id="svT" viewBox="-7.6 -7 15.2 14"></svg><div class="tag" id="tagT"></div></div></div>
+      <div class="side">
+        <div class="bar"><i id="barT"></i></div>
+        <div class="small" id="pasoT"></div>
+        <h2 id="nameT"></h2>
+        <div class="eq" id="eqT"></div>
+        <div class="card"><h4>Qué ves</h4><div id="veT"></div></div>
+        <div class="card"><h4>Por qué</h4><div id="pqT"></div></div>
+        <div class="card key"><h4>Para recordar</h4><div id="rcT"></div></div>
+        <div class="nav"><button class="btn" id="prevT">← Anterior</button><button class="btn pri" id="nextT">Siguiente →</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" id="p-vertice" hidden>
+    <div class="grid">
+      <div class="left"><div class="fig"><svg id="svV" viewBox="-7.6 -7 15.2 14"></svg><div class="tag">Todos los polígonos comparten el vértice del centro</div></div></div>
+      <div class="side">
+        <div class="lbl">Tocá un polígono para sumarlo al vértice</div>
+        <div class="pal" id="palV"></div>
+        <div class="row"><button class="btn" id="undoV">Deshacer</button><button class="btn" id="clrV">Vaciar</button></div>
+        <div class="eq" id="sumV"></div>
+        <div class="card" id="msgV"></div>
+        <div class="lbl">Rellenar solo con un tipo</div>
+        <div class="row" id="soloV"></div>
+        <div class="card"><table id="tabV"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" id="p-mosaicos" hidden>
+    <div class="grid">
+      <div class="left"><div class="fig"><svg id="svB" viewBox="-7.6 -7 15.2 14"></svg><div class="tag" id="tagB"></div></div></div>
+      <div class="side">
+        <div class="lbl">Elegí un polígono y tocá un + para pegarlo</div>
+        <div class="pal" id="palB"></div>
+        <div class="row"><button class="btn" id="undoB">Deshacer</button><button class="btn" id="newB">Empezar de nuevo</button></div>
+        <div class="card" id="statB"></div>
+        <div class="lbl">O cargá un mosaico que funciona</div>
+        <div class="row" id="loadB"></div>
+        <div class="small">Puntos verdes: vértices que suman 360°. Anillos rojos: vértices que se pasan de 360° o que dejan un hueco que ningún polígono regular puede llenar.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" id="p-kepler" hidden>
+    <div class="grid">
+      <div class="left"><div class="fig"><canvas id="cvD"></canvas><div class="tag" id="tagD">Arrastrá para girar · la arista compartida es la línea blanca</div><svg id="svD" viewBox="-4.6 -5.4 9.2 10" style="position:absolute;inset:auto 10px 10px auto;width:min(26%,130px);height:auto;aspect-ratio:.92;background:#0d111ae6;border:1px solid #242d3d;border-radius:10px;pointer-events:none"></svg></div></div>
+      <div class="side">
+        <h2>Del plano al espacio</h2>
+        <div class="card">En 3D, en lugar de juntar polígonos alrededor de un <b>vértice</b>, juntamos poliedros alrededor de una <b>arista</b> (la línea blanca). Lo que cuenta ahora es el ángulo entre dos caras, el <b>ángulo diedro</b>, y otra vez tienen que sumar 360°. En la esquina ves el corte perpendicular a la arista.</div>
+        <div class="row" id="polyD"></div>
+        <div class="card" id="msgD"></div>
+        <div class="small">Aristóteles sostuvo que los tetraedros regulares llenan el espacio. El error tardó siglos en corregirse: alrededor de una arista entran cinco y queda una rendija de 7,36°.</div>
+      </div>
+    </div>
+
+    <h3>La conjetura de Kepler: apilar esferas</h3>
+    <div class="grid">
+      <div class="left"><div class="fig"><canvas id="cvK"></canvas><div class="tag">Arrastrá para girar</div></div></div>
+      <div class="side">
+        <div class="card">Las esferas nunca llenan todo el espacio: entre ellas siempre quedan huecos. La pregunta es <b>cuánto se puede llenar como máximo</b>. En 1611, en un librito sobre los copos de nieve, Johannes Kepler afirmó que no hay forma mejor que la pila de naranjas de la verdulería, que ocupa π ÷ (3√2) ≈ 74,05 % del espacio.</div>
+        <div class="row" id="modeK"></div>
+        <div class="row"><b style="min-width:54px">Capas</b><button class="opt" data-l="1">1</button><button class="opt" data-l="2">2</button><button class="opt" data-l="3">3</button><button class="opt" data-l="4">4</button></div>
+        <div class="card" id="msgK"></div>
+        <div class="card">Parece obvio, pero demostrarlo llevó casi 400 años. Thomas Hales lo probó en 1998 con ayuda de computadoras, y en 2014 un equipo terminó de verificar la demostración completa con programas de chequeo formal (el proyecto Flyspeck).</div>
+      </div>
+    </div>
+
+    <h3>En las Ciencias Naturales</h3>
+    <div class="cards">
+      <div class="card"><svg width="54" height="54" viewBox="0 0 54 54"><g fill="#4fd1c533" stroke="#4fd1c5" stroke-width="1.5"><circle cx="15" cy="15" r="9"/><circle cx="33" cy="15" r="9"/><circle cx="24" cy="30" r="9"/><circle cx="42" cy="30" r="9"/><circle cx="15" cy="45" r="9"/><circle cx="33" cy="45" r="9"/></g></svg>
+        <div><b>Los metales</b><br>Los átomos de un metal se acomodan como esferas apiladas al máximo. El cobre, el aluminio, la plata y el oro siguen el orden ABCABC; el magnesio, el zinc y el titanio, el orden ABAB. En los dos casos los átomos ocupan el 74 % del espacio: el récord de Kepler.</div></div>
+      <div class="card"><svg width="54" height="54" viewBox="-27 -27 54 54"><g stroke="#b8c0ff" stroke-width="2" stroke-linecap="round"><line x1="0" y1="-23" x2="0" y2="23"/><line x1="-20" y1="-11.5" x2="20" y2="11.5"/><line x1="-20" y1="11.5" x2="20" y2="-11.5"/><path d="M-5-15 0-10 5-15M-5 15 0 10 5 15" fill="none"/></g></svg>
+        <div><b>El copo de nieve</b><br>El librito de Kepler preguntaba por qué los copos tienen seis puntas. Hoy sabemos que las moléculas de agua del hielo forman una red hexagonal, y esa simetría de 6 aparece en el cristal entero.</div></div>
+      <div class="card"><svg width="54" height="54" viewBox="0 0 54 54"><g fill="#f5c45133" stroke="#f5c451" stroke-width="1.5"><path d="M14 6 22 10.5 22 19.5 14 24 6 19.5 6 10.5Z"/><path d="M30 6 38 10.5 38 19.5 30 24 22 19.5 22 10.5Z"/><path d="M22 19.5 30 24 30 33 22 37.5 14 33 14 24Z"/><path d="M38 19.5 46 24 46 33 38 37.5 30 33 30 24Z"/><path d="M30 33 38 37.5 38 46.5 30 51 22 46.5 22 37.5Z"/></g></svg>
+        <div><b>El panal de abejas</b><br>El panal es el teselado de hexágonos. En 1999 Hales también demostró que, para dividir el plano en celdas de igual área, los hexágonos son los que usan menos borde en total: menos cera para las abejas.</div></div>
+      <div class="card"><svg width="54" height="54" viewBox="0 0 54 54"><g fill="#ff7a5944" stroke="#ff7a59" stroke-width="1.5"><circle cx="11" cy="44" r="8"/><circle cx="27" cy="44" r="8"/><circle cx="43" cy="44" r="8"/><circle cx="19" cy="30" r="8"/><circle cx="35" cy="30" r="8"/><circle cx="27" cy="16" r="8"/></g></svg>
+        <div><b>La verdulería</b><br>Las naranjas en pirámide siguen el orden ABC: cada capa se apoya en los huecos de la de abajo. La pregunta original fue práctica: hacia 1590, Thomas Harriot buscaba cómo apilar balas de cañón en los barcos de Walter Raleigh.</div></div>
+    </div>
+  </section>
+</div>
+<script>
+{
+const PI=Math.PI,D=PI/180,r2=Math.SQRT2,r3=Math.sqrt(3);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $=id=>document.getElementById(id);
+const fmt=(n,d=2)=>{const f=10**d,r=Math.round(n*f)/f;return(r<0?'−':'')+String(Math.abs(r)).replace('.',',')};
+const ANG=n=>(n-2)*180/n,NS=[3,4,5,6,8,10];
+const NAME={3:'Triángulo',4:'Cuadrado',5:'Pentágono',6:'Hexágono',8:'Octógono',10:'Decágono'};
+const PL={3:'triángulos',4:'cuadrados',5:'pentágonos',6:'hexágonos',8:'octógonos',10:'decágonos'};
+const COL={3:'#ff7a59',4:'#b8c0ff',5:'#f5c451',6:'#4fd1c5',8:'#f28fb8',10:'#8bd17c'};
+const Rr=n=>1/(2*Math.sin(PI/n)),Ap=n=>1/(2*Math.tan(PI/n));
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const cen=V=>[V.reduce((s,p)=>s+p[0],0)/V.length,V.reduce((s,p)=>s+p[1],0)/V.length];
+const area=V=>V.reduce((s,p,i)=>{const q=V[(i+1)%V.length];return s+p[0]*q[1]-q[0]*p[1]},0)/2;
+const ccw=V=>area(V)<0?V.slice().reverse():V;
+const reg=(n,c,rot,L=1)=>Array.from({length:n},(_,k)=>{const a=rot+2*PI*k/n;return[c[0]+L*Rr(n)*Math.cos(a),c[1]+L*Rr(n)*Math.sin(a)]});
+const K=p=>Math.round(p[0]*500)+','+Math.round(p[1]*500);
+
+/* ---- SVG ---- */
+const S=x=>(+x).toFixed(3),P=p=>`${S(p[0])},${S(-p[1])}`,VE='vector-effect="non-scaling-stroke"';
+const text=(p,t,col,sz=.44)=>`<text x="${S(p[0])}" y="${S(-p[1])}" font-size="${sz}" fill="${col}" font-weight="600" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="#111723" stroke-width=".13">${t}</text>`;
+const polyS=(V,n,o={})=>`<polygon points="${V.map(P).join(' ')}" fill="${o.fill||COL[n]+(o.fa||'40')}" stroke="${o.stroke||COL[n]}" stroke-width="${o.w||1.6}" stroke-linejoin="round" ${o.dash?'stroke-dasharray="5 4"':''} opacity="${o.op??1}" ${VE}/>`;
+function arcS(r,a0,a1,col,w=2,dash=''){const pts=[];for(let i=0;i<=30;i++){const a=a0+(a1-a0)*i/30;pts.push([r*Math.cos(a),r*Math.sin(a)])}return`<polyline points="${pts.map(P).join(' ')}" fill="none" stroke="${col}" stroke-width="${w}" ${dash?`stroke-dasharray="${dash}"`:''} ${VE}/>`}
+function icon(n){const V=reg(n,[0,0],-PI/2+PI/n,1);const s=11/Math.max(...V.map(v=>Math.hypot(...v)));return`<svg width="26" height="26" viewBox="-13 -13 26 26"><polygon points="${V.map(v=>`${S(v[0]*s)},${S(-v[1]*s)}`).join(' ')}" fill="${COL[n]}44" stroke="${COL[n]}" stroke-width="1.6"/></svg>`}
+
+/* ---- generador de mosaicos ---- */
+const TIL={
+ '3.3.3.3.3.3':{a1:[1,0],a2:[.5,r3/2],m:[],seed:1},
+ '4.4.4.4':{a1:[1,0],a2:[0,1],m:[[4,[.5,.5],PI/4]]},
+ '6.6.6':{a1:[1.5,r3/2],a2:[0,r3],m:[[6,[0,0],0]]},
+ '3.6.3.6':{a1:[2,0],a2:[1,r3],m:[[6,[0,0],0]]},
+ '4.8.8':{a1:[1+r2,0],a2:[0,1+r2],m:[[8,[0,0],PI/8]]},
+ '3.4.6.4':{a1:[1+r3,0],a2:[(1+r3)/2,(1+r3)*r3/2],m:[[6,[0,0],PI/6]]},
+ '3.3.3.4.4':{a1:[1,0],a2:[.5,1+r3/2],m:[[4,[.5,.5],PI/4]]},
+ '3.3.4.3.4':(()=>{const a=(1+r3)/r2;return{a1:[a,0],a2:[0,a],m:[[4,[0,0],PI/4+15*D],[4,[a/2,a/2],PI/4-15*D]]}})(),
+ '3.3.3.3.6':(()=>{const s=Math.sqrt(7);return{a1:[s,0],a2:[s/2,s*r3/2],m:[[6,[0,0],-Math.atan(r3/5)]]}})()
+};
+const REGULAR=['3.3.3.3.3.3','4.4.4.4','6.6.6'],MIXED=['4.8.8','3.6.3.6','3.4.6.4','3.3.3.4.4','3.3.4.3.4','3.3.3.3.6'];
+const TNAME={'3.3.3.3.3.3':'triángulos','4.4.4.4':'cuadrados','6.6.6':'hexágonos','4.8.8':'4.8.8','3.6.3.6':'3.6.3.6','3.4.6.4':'3.4.6.4','3.3.3.4.4':'3.3.3.4.4','3.3.4.3.4':'3.3.4.3.4','3.3.3.3.6':'3.3.3.3.6'};
+const pcache={};
+function patch(id,Rad){const ck=id+Rad;if(pcache[ck])return pcache[ck];
+  const T=TIL[id],l1=Math.hypot(...T.a1),l2=Math.hypot(...T.a2),sn=Math.abs(T.a1[0]*T.a2[1]-T.a1[1]*T.a2[0])/(l1*l2),N=Math.ceil((Rad+3)/(Math.min(l1,l2)*sn))+1;
+  const pts=new Map(),big=[];const addP=p=>{const k=K(p);if(!pts.has(k))pts.set(k,p)};
+  for(let i=-N;i<=N;i++)for(let j=-N;j<=N;j++){const o=[i*T.a1[0]+j*T.a2[0],i*T.a1[1]+j*T.a2[1]];if(Math.hypot(...o)>Rad+3)continue;
+    if(T.seed)addP(o);for(const[n,c,rot]of T.m){const V=reg(n,[c[0]+o[0],c[1]+o[1]],rot);big.push({n,V});V.forEach(addP)}}
+  const arr=[...pts.values()],H=new Map(),hk=(x,y)=>x+'|'+y;
+  arr.forEach((p,i)=>{const k=hk(Math.floor(p[0]),Math.floor(p[1]));if(!H.has(k))H.set(k,[]);H.get(k).push(i)});
+  const NB=arr.map(p=>{const r=[],cx=Math.floor(p[0]),cy=Math.floor(p[1]);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const j of H.get(hk(cx+dx,cy+dy))||[])if(Math.abs(dist(arr[j],p)-1)<1e-6)r.push(j);return r});
+  const polys=[...big],seen=new Set(big.map(b=>K(cen(b.V))));
+  const push=(n,V)=>{const k=K(cen(V));if(!seen.has(k)){seen.add(k);polys.push({n,V:ccw(V)})}};
+  arr.forEach((p,i)=>{const L=NB[i];for(const a of L)for(const b of L){if(a>=b)continue;
+    if(Math.abs(dist(arr[a],arr[b])-1)<1e-6)push(3,[p,arr[a],arr[b]]);
+    const u=sub(arr[a],p),v=sub(arr[b],p);if(Math.abs(u[0]*v[0]+u[1]*v[1])<1e-6){const q=[p[0]+u[0]+v[0],p[1]+u[1]+v[1]];if(pts.has(K(q)))push(4,[p,arr[a],q,arr[b]])}}});
+  return pcache[ck]=polys.filter(pl=>Math.hypot(...cen(pl.V))<Rad)}
+function incidence(polys){const m=new Map();polys.forEach((pl,pi)=>pl.V.forEach((v,k)=>{const key=K(v);if(!m.has(key))m.set(key,{v,list:[]});m.get(key).list.push([pi,k])}));return m}
+function aligned(id,seq,L){const pl=patch(id,7.6/L*1.6+2),inc=incidence(pl);let best=null;
+  for(const e of inc.values()){const s=e.list.reduce((a,[pi])=>a+ANG(pl[pi].n),0),d=Math.hypot(...e.v);if(Math.abs(s-360)<1e-6&&(!best||d<best.d))best={...e,d}}
+  const it=best.list.map(([pi,k])=>{const V=pl[pi].V,nx=V[(k+1)%V.length];return{n:pl[pi].n,a:Math.atan2(nx[1]-best.v[1],nx[0]-best.v[0])}}).sort((x,y)=>x.a-y.a),m=it.length;
+  let i0=0;for(let i=0;i<m;i++)if(seq.every((n,j)=>it[(i+j)%m].n===n)){i0=i;break}
+  const th=-it[i0].a,c=Math.cos(th),s=Math.sin(th);
+  return pl.map(p=>({n:p.n,V:p.V.map(v=>{const x=v[0]-best.v[0],y=v[1]-best.v[1];return[(x*c-y*s)*L,(x*s+y*c)*L]})}))}
+const patchS=(polys,L=1,op=1)=>`<g opacity="${op}">`+polys.map(p=>polyS(L===1?p.V:p.V.map(v=>[v[0]*L,v[1]*L]),p.n,{w:1.3})).join('')+'</g>';
+
+/* ---- vértice: cuñas ---- */
+function wedges(seq,L){let s=0;return seq.map(n=>{const a=ANG(n)*D,m=s+a/2,R=L*Rr(n),C=[R*Math.cos(m),R*Math.sin(m)],st=Math.atan2(-C[1],-C[0]);
+  const w={n,s,a,V:Array.from({length:n},(_,k)=>[C[0]+R*Math.cos(st+2*PI*k/n),C[1]+R*Math.sin(st+2*PI*k/n)])};s+=a;return w})}
+function wedgeS(seq,count,L){const W=wedges(seq,L).slice(0,count);let s='',tot=0;
+  W.forEach((w,i)=>{tot+=ANG(w.n);const over=tot>360+1e-6;s+=polyS(w.V,w.n,over?{fill:'#ff5d5d55',stroke:'#ff5d5d',dash:1,w:2}:{w:2})});
+  W.forEach(w=>{const m=w.s+w.a/2;s+=arcS(.75,w.s,w.s+w.a,COL[w.n],2.2)+text([1.3*Math.cos(m),1.3*Math.sin(m)],ANG(w.n)+'°',COL[w.n],.4)});
+  if(count&&tot<360-1e-6){const a0=tot*D,m=(a0+2*PI)/2;s+=arcS(1,a0,2*PI,'#e8ebf2',2,'3 3')+text([2.3*Math.cos(m),2.3*Math.sin(m)],`hueco ${fmt(360-tot)}°`,'#e8ebf2',.42)}
+  if(tot>360+1e-6){const a1=(tot-360)*D;s+=arcS(1.05,0,a1,'#ff5d5d',3)+text([2.4*Math.cos(a1/2),2.4*Math.sin(a1/2)],`se pasa ${fmt(tot-360)}°`,'#ff5d5d',.42)}
+  return s+`<circle cx="0" cy="0" r=".14" fill="#e8ebf2"/>`}
+function combos(g){const A=[...NS].reverse(),out=[];(function rec(rem,i,acc){if(out.length>2)return;if(Math.abs(rem)<1e-6){out.push(acc.slice());return}
+  for(let j=i;j<A.length;j++)if(ANG(A[j])<=rem+1e-6){acc.push(A[j]);rec(rem-ANG(A[j]),j,acc);acc.pop()}})(g,0,[]);
+  return out.map(c=>{const cnt={};c.forEach(n=>cnt[n]=(cnt[n]||0)+1);return Object.entries(cnt).map(([n,k])=>k>1?`${k} ${PL[n]}`:`un ${NAME[n].toLowerCase()}`).join(' + ')})}
+function matchTiling(seq){const m=seq.length;for(const id of[...REGULAR,...MIXED]){const t=id.split('.').map(Number);if(t.length!==m)continue;
+  for(const q of[seq,[...seq].reverse()])for(let i=0;i<m;i++)if(t.every((n,j)=>q[(i+j)%m]===n))return id}return null}
+
+/* ---- animación ---- */
+class Anim{constructor(dur=2200,hold=2600){this.dur=dur;this.hold=hold;this.start=performance.now()}
+  t(now){return reduce?1:Math.min(1,(Math.max(0,now-this.start)%(this.dur+this.hold))/this.dur)}
+  cycle(now){return Math.floor(Math.max(0,now-this.start)/(this.dur+this.hold))}
+  restart(dur,hold){this.dur=dur;this.hold=hold;this.start=performance.now()}}
+
+/* ---- Teoría ---- */
+const tbl=`<table><tr><th>Polígono</th><th class="n">Ángulo</th><th class="n">360 ÷ ángulo</th><th class="n">¿Solo?</th></tr>${NS.map(n=>`<tr><td>${NAME[n]}</td><td class="n">${ANG(n)}°</td><td class="n">${fmt(360/ANG(n))}</td><td class="n">${Number.isInteger(360/ANG(n))?'sí':'no'}</td></tr>`).join('')}</table>`;
+const STEPS=[
+ {name:'¿Qué es teselar?',kind:'patch',list:['4.4.4.4'],f:'sin huecos y sin superposiciones',ve:'Cuadrados que cubren el plano, como las baldosas de un patio.',pq:'Teselar (o armar un mosaico) es cubrir todo el plano con figuras que encajan sin dejar huecos y sin pisarse. Acá usamos polígonos regulares (lados y ángulos iguales) pegados lado con lado.',rc:'Sin huecos, sin superposiciones, lado con lado.'},
+ {name:'El ángulo interior',kind:'fan',f:'',ve:'Desde un vértice, las diagonales parten el polígono en triángulos.',pq:'Un polígono de n lados se parte en n − 2 triángulos, y cada triángulo suma 180°. Entonces sus ángulos suman (n − 2) · 180°. Como en un polígono regular son todos iguales, cada uno mide (n − 2) · 180° ÷ n.',rc:'Triángulo 60°, cuadrado 90°, pentágono 108°, hexágono 120°, octógono 135°, decágono 144°.'},
+ {name:'La regla del vértice',kind:'wedge',seq:[3,3,3,3,3,3],id:'3.3.3.3.3.3',f:'60° · 6 = 360° ✓',ve:'Seis triángulos alrededor de un punto: cierran justo, y el mosaico sigue solo.',pq:'En cada vértice del mosaico se juntan varios polígonos, y entre todos tienen que dar la vuelta completa: 360°. Con triángulos, 360 ÷ 60 = 6, un número entero.',rc:'Para teselar con un solo polígono, 360 ÷ ángulo tiene que dar entero.'},
+ {name:'Cuadrados',kind:'wedge',seq:[4,4,4,4],id:'4.4.4.4',f:'90° · 4 = 360° ✓',ve:'Cuatro cuadrados en cada vértice.',pq:'360 ÷ 90 = 4: cuatro esquinas rectas completan la vuelta.',rc:'Cuadrado: 4 por vértice.'},
+ {name:'Hexágonos',kind:'wedge',seq:[6,6,6],id:'6.6.6',f:'120° · 3 = 360° ✓',ve:'Tres hexágonos por vértice: el panal de abejas.',pq:'360 ÷ 120 = 3. De los tres mosaicos regulares, es el que encierra más área con menos borde.',rc:'Hexágono: 3 por vértice.'},
+ {name:'Pentágonos',kind:'wedge',seq:[5,5,5,5],f:'108° · 3 = 324° → faltan 36°',ve:'Tres pentágonos dejan una rendija; el cuarto se monta sobre el primero.',pq:'360 ÷ 108 = 3,33…, no es entero. Con tres quedan 36° sin cubrir, y con cuatro sobran 72° (432°). Ningún polígono regular tiene un ángulo de 36°, así que ese hueco no se puede llenar.',rc:'El pentágono regular no tesela.'},
+ {name:'Octógonos',kind:'wedge',seq:[8,8,4],id:'4.8.8',f:'135° + 135° + 90° = 360° ✓',ve:'Dos octógonos dejan un hueco en ángulo recto… justo para un cuadrado.',pq:'360 ÷ 135 = 2,66…: solos no alcanzan. Pero dos octógonos dejan 360 − 270 = 90°, el ángulo del cuadrado. Mezclando octógonos y cuadrados sí se cubre el plano: es el mosaico 4.8.8.',rc:'El octógono solo no tesela; con cuadrados, sí.'},
+ {name:'Decágonos',kind:'wedge',seq:[10,10],f:'144° · 2 = 288° → faltan 72°',ve:'Dos decágonos dejan un hueco de 72°.',pq:'360 ÷ 144 = 2,5. Ningún polígono regular mide 72°. Con un decágono y dos pentágonos el vértice cierra (144 + 108 + 108 = 360), pero esa jugada no se puede repetir en el resto del plano: probalo en la pestaña 2.',rc:'El decágono no tesela, ni solo ni con pentágonos.'},
+ {name:'¿Por qué solo tres?',kind:'patch',list:REGULAR,f:'',ve:'Los únicos tres mosaicos con un solo polígono regular.',pq:'Si en un vértice entran k polígonos iguales, cada ángulo mide 360° ÷ k. Con k = 3 da 120° (hexágono), con k = 4 da 90° (cuadrado) y con k = 6 da 60° (triángulo). Con k = 5 daría 72°, y ningún polígono regular tiene ese ángulo. Con k mayor que 6 el ángulo sería menor que 60°, más chico que el del triángulo: imposible.',rc:'Solo tres polígonos regulares teselan solos: triángulo, cuadrado y hexágono.'},
+ {name:'Mosaicos semirregulares',kind:'patch',list:MIXED,f:'',ve:'Mosaicos que mezclan polígonos, con todos los vértices iguales.',pq:'Se nombran leyendo los polígonos alrededor de un vértice: 4.8.8 es cuadrado, octógono, octógono. Hay 8 mosaicos así (los arquimedianos). Los 6 que ves usan polígonos de esta app; los otros dos necesitan dodecágonos.',rc:'Cada vértice suma 360° y todos los vértices son iguales.'},
+ {name:'El machete',kind:'patch',list:[...REGULAR,...MIXED],f:'',ve:'Los nueve mosaicos que podés armar con estos polígonos.',pq:tbl,rc:'Sumá los ángulos alrededor de un vértice: tiene que dar exactamente 360°.'}
+];
+const svT=$('svT'),aT=new Anim();let si=0,keyT='';
+const sumTxt=id=>id.split('.').map(n=>ANG(+n)).join(' + ')+' = 360°';
+function stepT(){const s=STEPS[si];$('barT').style.width=((si+1)/STEPS.length*100)+'%';$('pasoT').textContent=`Paso ${si+1} de ${STEPS.length}`;
+  $('nameT').textContent=s.name;$('eqT').textContent=s.f;$('veT').textContent=s.ve;$('pqT').innerHTML=s.pq;$('rcT').textContent=s.rc;
+  $('prevT').disabled=si===0;$('nextT').textContent=si===STEPS.length-1?'Ir a probar →':'Siguiente →';
+  if(s.kind==='wedge')aT.restart(650*s.seq.length,3400);else if(s.kind==='fan')aT.restart(500,2600);else aT.restart(300,s.list.length>1?2900:1e9);keyT=''}
+function drawT(now){const s=STEPS[si],t=aT.t(now),cy=aT.cycle(now);let k,g='';
+  if(s.kind==='wedge'){const c=Math.min(s.seq.length,Math.ceil(t*s.seq.length-1e-9)),done=t>=1;k=si+'|'+c+'|'+done;if(k===keyT)return;keyT=k;
+    if(done&&s.id)g+=patchS(aligned(s.id,s.seq,1.9),1,.32);g+=wedgeS(s.seq,c,1.9);
+    const tot=s.seq.slice(0,c).reduce((a,n)=>a+ANG(n),0);$('tagT').textContent=c?`Suma: ${s.seq.slice(0,c).map(ANG).join('° + ')}° = ${tot}°`:'';}
+  else if(s.kind==='fan'){const n=NS[cy%6];k=si+'|'+n;if(k===keyT)return;keyT=k;
+    const V=reg(n,[0,-.2],PI/2,4.4*2*Math.sin(PI/n));for(let i=1;i<n-1;i++)g+=`<polygon points="${[V[0],V[i],V[i+1]].map(P).join(' ')}" fill="${COL[n]}${i%2?'40':'22'}" stroke="none"/>`;
+    g+=polyS(V,n,{fill:'none',w:2.4});for(let i=2;i<n-1;i++)g+=`<line x1="${S(V[0][0])}" y1="${S(-V[0][1])}" x2="${S(V[i][0])}" y2="${S(-V[i][1])}" stroke="${COL[n]}" stroke-width="1.4" stroke-dasharray="5 4" ${VE}/>`;
+    const C=cen(V);V.forEach(v=>g+=text([v[0]+(C[0]-v[0])*.17,v[1]+(C[1]-v[1])*.17],ANG(n)+'°','#e8ebf2',.36));
+    $('eqT').textContent=`${NAME[n]}: ${n-2} · 180° ÷ ${n} = ${ANG(n)}°`;$('tagT').textContent=`${n-2} triángulos`}
+  else{const id=s.list[cy%s.list.length];k=si+'|'+id;if(k===keyT)return;keyT=k;g=patchS(patch(id,7),1.45);
+    $('tagT').textContent=s.list.length>1?`Mosaico ${REGULAR.includes(id)?'de '+TNAME[id]:id}`:'';if(s.list.length>1)$('eqT').textContent=`${id}: ${sumTxt(id)}`}
+  svT.innerHTML=g}
+$('prevT').onclick=()=>{if(si>0){si--;stepT()}};
+$('nextT').onclick=()=>{if(si<STEPS.length-1){si++;stepT()}else go('vertice')};
+
+/* ---- El vértice ---- */
+const VX={seq:[]};const palHTML=(pre)=>NS.map(n=>`<button class="opt" data-${pre}="${n}">${icon(n)}<span>${NAME[n]}<small>${ANG(n)}°</small></span></button>`).join('');
+$('palV').innerHTML=palHTML('v');
+$('soloV').innerHTML=NS.map(n=>`<button class="opt" data-solo="${n}" aria-label="Solo ${PL[n]}">${icon(n)}</button>`).join('');
+$('tabV').innerHTML=tbl.replace(/^<table>|<\/table>$/g,'');
+function renderV(){const seq=VX.seq,tot=seq.reduce((a,n)=>a+ANG(n),0);$('svV').innerHTML=wedgeS(seq,seq.length,1.9);
+  $('sumV').textContent=seq.length?`${seq.map(ANG).join('° + ')}° = ${tot}°`:'0°';
+  const m=$('msgV');let h,cl='card';
+  if(!seq.length)h='Tocá un polígono para ubicarlo en el vértice. Se van poniendo uno al lado del otro, en sentido antihorario.';
+  else if(tot<360-1e-6){const g=360-tot,c=combos(g);h=c.length?`Faltan <b>${fmt(g)}°</b>. Se puede completar con: ${c.join(' · ')}.`:`Faltan <b>${fmt(g)}°</b>, y ningún polígono regular (ni combinación) mide eso: <b class="no">hueco imposible ✗</b>`;if(!c.length)cl+=' bad'}
+  else if(tot>360+1e-6){h=`<b class="no">Se pasa por ${fmt(tot-360)}° ✗</b> El último polígono se monta sobre el primero.`;cl+=' bad'}
+  else{const id=matchTiling(seq);cl+=' good';
+    if(id)h=`<b class="ok">¡Cierra! ✓</b> Y este vértice se puede repetir en todo el plano: ${REGULAR.includes(id)?`es el mosaico de ${TNAME[id]}`:`es el mosaico <b>${id}</b>`}.<div style="margin-top:8px"><button class="btn pri" data-go="${id}">Ver el mosaico completo →</button></div>`;
+    else if(seq.includes(5)&&seq.includes(10))h=`<b class="ok">Cierra en este vértice ✓</b> … pero <b class="no">no se puede extender</b>. Cada vértice del pentágono tendría que ser igual: un decágono y otro pentágono. Recorriendo el borde del pentágono, del otro lado de cada lado tendría que haber decágono, pentágono, decágono… alternados. Con 5 lados (impar) la cuenta no cierra.`;
+    else h=`<b class="ok">Cierra en este vértice ✓</b>, pero con este orden no se puede repetir igual en todos los vértices del plano. Probá cambiar el orden (por ejemplo, 3.4.6.4 en lugar de 3.4.4.6), o combinalo con vértices de otro tipo.`}
+  m.className=cl;m.innerHTML=h;$('undoV').disabled=!seq.length}
+$('palV').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;const tot=VX.seq.reduce((a,n)=>a+ANG(n),0);if(tot>=360-1e-6)return;VX.seq.push(+b.dataset.v);renderV()};
+$('soloV').onclick=e=>{const b=e.target.closest('[data-solo]');if(!b)return;const n=+b.dataset.solo;VX.seq=[];let t=0;while(t<360-1e-6){VX.seq.push(n);t+=ANG(n)}renderV()};
+$('undoV').onclick=()=>{VX.seq.pop();renderV()};$('clrV').onclick=()=>{VX.seq=[];renderV()};
+$('msgV').onclick=e=>{const b=e.target.closest('[data-go]');if(b){loadB(b.dataset.go);go('mosaicos')}};
+
+/* ---- Armar mosaicos ---- */
+const Z=1.15,BX={polys:[],sel:4,hist:[]};let FEAS=null;
+function feasible(g){if(!FEAS){FEAS=new Set();(function rec(s){if(s>360+1e-6)return;const k=Math.round(s*1000);if(FEAS.has(k))return;FEAS.add(k);NS.forEach(n=>rec(s+ANG(n)))})(0)}return FEAS.has(Math.round(g*1000))}
+function overlap(A,B){const sh=V=>{const c=cen(V);return V.map(p=>[c[0]+(p[0]-c[0])*.95,c[1]+(p[1]-c[1])*.95])};A=sh(A);B=sh(B);
+  for(const Q of[A,B])for(let i=0;i<Q.length;i++){const e=sub(Q[(i+1)%Q.length],Q[i]),ax=[-e[1],e[0]];const pr=V=>V.map(p=>p[0]*ax[0]+p[1]*ax[1]);
+    const a=pr(A),b=pr(B);if(Math.max(...a)<Math.min(...b)||Math.max(...b)<Math.min(...a))return false}return true}
+function startB(n){BX.polys=[{n,V:reg(n,[0,0],-PI/2+PI/n)}];BX.hist=[]}
+function loadB(id){BX.polys=patch(id,4.6).map(p=>({n:p.n,V:p.V}));BX.hist=[];renderB()}
+function freeEdges(){const m=new Map();BX.polys.forEach((pl,pi)=>pl.V.forEach((p,i)=>{const q=pl.V[(i+1)%pl.V.length],ka=K(p),kb=K(q),k=ka<kb?ka+'|'+kb:kb+'|'+ka;
+  if(m.has(k))m.get(k).c++;else m.set(k,{p,q,pi,c:1})}));return[...m.values()].filter(e=>e.c===1)}
+let FE=[];
+function renderB(){const pl=BX.polys,inc=incidence(pl);let g='';FE=freeEdges();
+  pl.forEach(p=>g+=polyS(p.V.map(v=>[v[0]*Z,v[1]*Z]),p.n,p.bad?{fill:'#ff5d5d50',stroke:'#ff5d5d',w:2}:{w:1.5}));
+  let closed=0,badV=0;
+  for(const e of inc.values()){const s=e.list.reduce((a,[pi])=>a+ANG(pl[pi].n),0),p=[e.v[0]*Z,e.v[1]*Z];
+    if(Math.abs(s-360)<1e-6){closed++;g+=`<circle cx="${S(p[0])}" cy="${S(-p[1])}" r=".11" fill="#5fd39b"/>`}
+    else if(s>360+1e-6||!feasible(360-s)){badV++;g+=`<circle cx="${S(p[0])}" cy="${S(-p[1])}" r=".24" fill="none" stroke="#ff5d5d" stroke-width="2.2" ${VE}/>`}}
+  FE.forEach(e=>{const c=cen(pl[e.pi].V),m=[(e.p[0]+e.q[0])/2,(e.p[1]+e.q[1])/2],d=sub(m,c),l=Math.hypot(...d),q=[(m[0]+d[0]/l*.2)*Z,(m[1]+d[1]/l*.2)*Z];
+    if(Math.abs(q[0])<7.5&&Math.abs(q[1])<6.9)g+=`<circle cx="${S(q[0])}" cy="${S(-q[1])}" r=".19" fill="#111723" stroke="${COL[BX.sel]}" stroke-width="1.4" ${VE}/><text x="${S(q[0])}" y="${S(-q[1])}" font-size=".32" fill="${COL[BX.sel]}" text-anchor="middle" dominant-baseline="central" font-weight="700">+</text>`});
+  $('svB').innerHTML=g;const ov=pl.filter(p=>p.bad).length;
+  $('statB').className='card'+(ov||badV?' bad':closed?' good':'');
+  $('statB').innerHTML=`<b>${pl.length}</b> polígonos · <b class="ok">${closed}</b> vértices cerrados (360°) · <b class="${ov?'no':''}">${ov}</b> superposiciones · <b class="${badV?'no':''}">${badV}</b> vértices imposibles`+(badV?`<div class="small" style="margin-top:4px">Un vértice rojo ya no tiene arreglo: o se pasó de 360°, o le queda un hueco que ningún polígono regular puede llenar. Deshacé y probá otra pieza.</div>`:'');
+  $('tagB').textContent=`Pegando: ${NAME[BX.sel].toLowerCase()} (${ANG(BX.sel)}°)`;
+  document.querySelectorAll('[data-b]').forEach(b=>b.classList.toggle('on',+b.dataset.b===BX.sel));$('undoB').disabled=!BX.hist.length}
+$('palB').innerHTML=palHTML('b');
+$('loadB').innerHTML=[...REGULAR,...MIXED].map(id=>`<button class="opt" data-l2="${id}">${REGULAR.includes(id)?NAME[+id[0]].replace('Triángulo','Triángulos').replace('Cuadrado','Cuadrados').replace('Hexágono','Hexágonos'):id}</button>`).join('');
+$('palB').onclick=e=>{const b=e.target.closest('[data-b]');if(b){BX.sel=+b.dataset.b;renderB()}};
+$('loadB').onclick=e=>{const b=e.target.closest('[data-l2]');if(b)loadB(b.dataset.l2)};
+$('undoB').onclick=()=>{if(BX.hist.length){BX.polys=BX.hist.pop();renderB()}};
+$('newB').onclick=()=>{startB(BX.sel);renderB()};
+function toW(sv,e){const p=sv.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(sv.getScreenCTM().inverse());return[q.x,-q.y]}
+$('svB').addEventListener('pointerdown',e=>{const w=toW($('svB'),e),pt=[w[0]/Z,w[1]/Z];let best=null,bd=.55;
+  for(const ed of FE){const m=[(ed.p[0]+ed.q[0])/2,(ed.p[1]+ed.q[1])/2],d=dist(m,pt);if(d<bd){bd=d;best=ed}}
+  if(!best)return;const n=BX.sel,c=cen(BX.polys[best.pi].V),m=[(best.p[0]+best.q[0])/2,(best.p[1]+best.q[1])/2],dd=sub(m,c),l=Math.hypot(...dd),nrm=[dd[0]/l,dd[1]/l];
+  const C=[m[0]+nrm[0]*Ap(n),m[1]+nrm[1]*Ap(n)],st=Math.atan2(best.p[1]-C[1],best.p[0]-C[0]),V=reg(n,C,st);
+  const bad=BX.polys.some(p=>overlap(p.V,V));BX.hist.push(BX.polys.map(p=>({...p})));if(BX.hist.length>60)BX.hist.shift();BX.polys=[...BX.polys,{n,V,bad}];renderB()});
+
+/* ---- Teselado 3D: diedros ---- */
+const DI={tetra:['Tetraedro',Math.acos(1/3)/D],cubo:['Cubo',90],octa:['Octaedro',180-Math.acos(1/3)/D],dodeca:['Dodecaedro',Math.acos(-1/Math.sqrt(5))/D],icosa:['Icosaedro',Math.acos(-Math.sqrt(5)/3)/D],mix:['Tetraedro + octaedro',0]};
+const DCOL={tetra:'#ff7a59',cubo:'#b8c0ff',octa:'#4fd1c5',dodeca:'#f5c451',icosa:'#8bd17c'};let dsel='tetra';
+$('polyD').innerHTML=Object.entries(DI).map(([k,v])=>`<button class="opt" data-d="${k}">${v[0]}${k==='mix'?'':` <small style="opacity:.7">${fmt(v[1])}°</small>`}</button>`).join('');
+const PHI=(1+Math.sqrt(5))/2,iP=1/PHI;
+const SOLV={tetra:[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]],cubo:[],octa:[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],icosa:[],dodeca:[]};
+for(const a of[-1,1])for(const b of[-1,1]){for(const c of[-1,1]){SOLV.cubo.push([a,b,c]);SOLV.dodeca.push([a,b,c])}
+  SOLV.icosa.push([0,a,b*PHI],[a,b*PHI,0],[b*PHI,0,a]);SOLV.dodeca.push([0,a*iP,b*PHI],[a*iP,b*PHI,0],[b*PHI,0,a*iP])}
+const v3={sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cr:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nz:a=>{const l=Math.hypot(...a);return a.map(x=>x/l)}};
+const SOLID={};
+function buildSolid(k){if(SOLID[k])return SOLID[k];let V=SOLV[k];let e0=1e9,ei=0,ej=1;
+  for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++){const d=Math.hypot(...v3.sub(V[i],V[j]));if(d<e0-1e-9){e0=d;ei=i;ej=j}}
+  V=V.map(p=>p.map(x=>x*2/e0));const F=[],seen=new Set();
+  for(let i=0;i<V.length;i++)for(let j=i+1;j<V.length;j++)for(let q=j+1;q<V.length;q++){let n=v3.cr(v3.sub(V[j],V[i]),v3.sub(V[q],V[i]));if(Math.hypot(...n)<1e-9)continue;n=v3.nz(n);
+    const d=v3.dot(n,V[i]);let pos=0,neg=0;const on=[];V.forEach((p,m)=>{const t=v3.dot(n,p)-d;if(t>1e-6)pos++;else if(t<-1e-6)neg++;else on.push(m)});
+    if(pos&&neg)continue;if(pos)n=n.map(x=>-x);const key=on.join(',');if(seen.has(key))continue;seen.add(key);
+    const c=[0,1,2].map(a=>on.reduce((s,m)=>s+V[m][a],0)/on.length),u=v3.nz(v3.sub(V[on[0]],c)),w=v3.cr(n,u);
+    F.push(on.slice().sort((x,y)=>{const px=v3.sub(V[x],c),py=v3.sub(V[y],c);return Math.atan2(v3.dot(px,w),v3.dot(px,u))-Math.atan2(v3.dot(py,w),v3.dot(py,u))}))}
+  const m=V[ei].map((x,a)=>(x+V[ej][a])/2),e=v3.nz(v3.sub(V[ej],V[ei])),c=m.map(x=>-x),cp=v3.sub(c,e.map(x=>x*v3.dot(c,e))),u=v3.nz(cp),w=v3.cr(e,u),h=DI[k][1]*D/2,ch=Math.cos(h),sh=Math.sin(h);
+  const L=V.map(p=>{const q=v3.sub(p,m),a=v3.dot(q,u),b=v3.dot(q,w);return[a*ch-b*sh,a*sh+b*ch,v3.dot(q,e)]});
+  return SOLID[k]={V:L,F}}
+const DS={yaw:.7,pitch:.95,auto:!reduce,t0:0,items:[],sum:0};
+const cvD=$('cvD'),gD=cvD.getContext('2d');
+{let d=null;cvD.addEventListener('pointerdown',e=>{d=[e.clientX,e.clientY];cvD.setPointerCapture(e.pointerId);DS.auto=false});
+ cvD.addEventListener('pointermove',e=>{if(!d)return;DS.yaw-=(e.clientX-d[0])*.01;DS.pitch=Math.max(-1.5,Math.min(1.5,DS.pitch+(e.clientY-d[1])*.01));d=[e.clientX,e.clientY]});
+ const up=()=>d=null;cvD.addEventListener('pointerup',up);cvD.addEventListener('pointercancel',up)}
+const hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+function drawD(now){const W=cvD.clientWidth,H=cvD.clientHeight,r=Math.min(2,devicePixelRatio||1);if(!W)return;
+  if(cvD.width!==Math.round(W*r)){cvD.width=Math.round(W*r);cvD.height=Math.round(H*r)}gD.setTransform(r,0,0,r,0,0);gD.clearRect(0,0,W,H);
+  if(DS.auto)DS.yaw+=.003;const e=reduce?1:Math.min(1,(now-DS.t0)/1800),ease=1-(1-e)**3;
+  const cy=Math.cos(DS.yaw),sy=Math.sin(DS.yaw),cp=Math.cos(DS.pitch),sp=Math.sin(DS.pitch);
+  let maxR=0;DS.items.forEach(it=>buildSolid(it.k).V.forEach(p=>maxR=Math.max(maxR,Math.hypot(...p))));
+  const sc=Math.min(W,H)/(2.5*maxR);
+  const view=p=>{const xr=p[0]*cy-p[1]*sy,yr=p[0]*sy+p[1]*cy;return[xr,p[2]*cp+yr*sp,yr*cp-p[2]*sp]};
+  const scr=v=>{const f=14/(14+v[2]);return[W/2+v[0]*sc*f,H/2-v[1]*sc*f+6]};
+  const L=v3.nz([-.35,.75,-.55]),faces=[];
+  DS.items.forEach((it,ix)=>{const S=buildSolid(it.k),a=it.ang*ease,ca=Math.cos(a),sa=Math.sin(a),tn=dsel==='mix'?1:[1,.74,.88,.66,.8][ix%5],col=hex(DCOL[it.k]).map(x=>x*tn);
+    const PV=S.V.map(p=>view([p[0]*ca-p[1]*sa,p[0]*sa+p[1]*ca,p[2]]));
+    S.F.forEach(f=>{const A=PV[f[0]],B=PV[f[1]],C=PV[f[2]],n=v3.nz(v3.cr(v3.sub(B,A),v3.sub(C,A)));if(n[2]>0)return;
+      const b=.32+.68*Math.max(0,v3.dot(n,L)),dep=f.reduce((s,i)=>s+PV[i][2],0)/f.length;faces.push({pts:f.map(i=>scr(PV[i])),dep,c:col.map(x=>Math.round(x*b)).join(',')})})});
+  faces.sort((a,b)=>b.dep-a.dep);gD.lineJoin='round';
+  for(const f of faces){gD.beginPath();f.pts.forEach((p,i)=>i?gD.lineTo(p[0],p[1]):gD.moveTo(p[0],p[1]));gD.closePath();gD.fillStyle=`rgba(${f.c},.93)`;gD.fill();gD.strokeStyle='rgba(13,17,26,.85)';gD.lineWidth=1.3;gD.stroke()}
+  const a1=scr(view([0,0,-1.9])),a2=scr(view([0,0,1.9]));gD.strokeStyle='#ffffff';gD.lineWidth=3.5;gD.beginPath();gD.moveTo(...a1);gD.lineTo(...a2);gD.stroke();
+  if(e>=1&&DS.sum<2*PI-1e-6){const R=maxR*.8,pts=[];for(let i=0;i<=24;i++){const t=DS.sum+(2*PI-DS.sum)*i/24;pts.push(scr(view([R*Math.cos(t),R*Math.sin(t),0])))}
+    gD.setLineDash([5,4]);gD.strokeStyle='#e8ebf2';gD.lineWidth=1.6;gD.beginPath();pts.forEach((p,i)=>i?gD.lineTo(...p):gD.moveTo(...p));gD.stroke();gD.setLineDash([]);
+    const m=(DS.sum+2*PI)/2,q=scr(view([R*1.18*Math.cos(m),R*1.18*Math.sin(m),0]));gD.font='600 14px Inter,system-ui';gD.textAlign='center';gD.lineWidth=4;gD.strokeStyle='#111723';
+    const tx=`hueco ${fmt(360-DS.sum/D)}°`;gD.strokeText(tx,q[0],q[1]);gD.fillStyle='#e8ebf2';gD.fillText(tx,q[0],q[1])}}
+function renderD(){let seq;if(dsel==='mix')seq=['tetra','octa','tetra','octa'];else{const a=DI[dsel][1];seq=Array(Math.floor(360/a+1e-9)).fill(dsel)}
+  let g=text([0,4.75],'corte','#8a93a6',.75),s=0;const R=3.9;DS.items=[];
+  seq.forEach(k=>{DS.items.push({k,ang:s});const a=DI[k][1]*D,pts=[[0,0]];for(let i=0;i<=24;i++){const t=s+a*i/24;pts.push([R*Math.cos(t),R*Math.sin(t)])}
+    g+=`<polygon points="${pts.map(P).join(' ')}" fill="${DCOL[k]}40" stroke="${DCOL[k]}" stroke-width="1.2" ${VE}/>`;s+=a});
+  DS.sum=s;DS.t0=performance.now();const tot=s/D;if(tot<360-1e-6)g+=arcS(R,s,2*PI,'#e8ebf2',1.4,'3 3');
+  g+=`<circle cx="0" cy="0" r=".3" fill="#fff"/>`;$('svD').innerHTML=g;
+  const ok=Math.abs(tot-360)<1e-6,name=DI[dsel][0];
+  $('msgD').className='card '+(ok?'good':'bad');
+  $('msgD').innerHTML=dsel==='mix'?`<b class="ok">Llenan el espacio ✓</b> 70,53° + 109,47° + 70,53° + 109,47° = 360°. Los dos ángulos se complementan (suman 180°), igual que al mezclar octógonos y cuadrados en el plano.`
+    :ok?`<b class="ok">${name}: llena el espacio ✓</b> 4 · 90° = 360°. De los cinco poliedros regulares, el cubo es el único que lo logra solo.`
+    :`<b class="no">${name}: no llena el espacio ✗</b> Entran ${seq.length} (${fmt(tot)}°) y queda un hueco de ${fmt(360-tot)}°. 360 ÷ ${fmt(DI[dsel][1])} = ${fmt(360/DI[dsel][1])}, no es entero.`;
+  document.querySelectorAll('[data-d]').forEach(b=>b.classList.toggle('on',b.dataset.d===dsel))}
+$('polyD').onclick=e=>{const b=e.target.closest('[data-d]');if(b){dsel=b.dataset.d;renderD()}};
+
+/* ---- Teselado 3D: esferas ---- */
+const MODES={sc:['Cúbica simple',PI/6,'Cada esfera justo encima de otra, como cajones apilados. Quedan huecos grandes: solo se ocupa el 52,36 % del espacio.'],
+  hcp:['ABAB (hexagonal)',PI/(3*r2),'Cada capa se apoya en los huecos de la anterior, y la tercera repite la primera: A, B, A, B… Así se ordenan los átomos del magnesio, el zinc y el titanio.'],
+  fcc:['ABCABC (naranjas)',PI/(3*r2),'La tercera capa usa los otros huecos: A, B, C, A… Es la pila de naranjas, y el orden de los átomos del cobre, el aluminio, la plata y el oro.']};
+const KS={mode:'fcc',layers:3,yaw:.5,pitch:.45,auto:!reduce,drop:null};const LCOL=['#ff7a59','#b8c0ff','#4fd1c5'];
+$('modeK').innerHTML=Object.entries(MODES).map(([k,v])=>`<button class="opt" data-k="${k}">${v[0]}</button>`).join('');
+function balls(){const out=[],h=2*Math.sqrt(2/3),OFF=[[0,0],[1,1/r3],[2,2/r3]];
+  for(let z=0;z<KS.layers;z++){
+    if(KS.mode==='sc'){for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)if(i*i+j*j<=5)out.push([2*i,2*j,2*z,z%3===0?0:1,z]);continue}
+    const L=(KS.mode==='hcp'?[0,1,0,1]:[0,1,2,0])[z],o=OFF[L];
+    for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){const p=[2*i+j+o[0]-1,j*r3+o[1]-1/r3];if(Math.hypot(...p)<=3.3)out.push([p[0],p[1],z*h,L,z])}}
+  return out}
+let BL=balls();
+function renderKUI(){document.querySelectorAll('[data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===KS.mode));document.querySelectorAll('[data-l]').forEach(b=>b.classList.toggle('on',+b.dataset.l===KS.layers));
+  const m=MODES[KS.mode];$('msgK').innerHTML=`${m[2]}<div style="margin-top:6px"><b>Espacio ocupado: ${fmt(m[1]*100)} %</b></div><div class="meter"><i style="width:${m[1]*100}%"></i></div>`+(KS.mode==='sc'?'':`<div class="small" style="margin-top:6px">Capa A en coral, B en lavanda, C en turquesa.</div>`)}
+$('modeK').onclick=e=>{const b=e.target.closest('[data-k]');if(b){KS.mode=b.dataset.k;BL=balls();KS.drop=null;renderKUI()}};
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const n=+b.dataset.l;KS.drop=n>KS.layers&&!reduce?{z:n-1,t0:performance.now()}:null;KS.layers=n;BL=balls();renderKUI()});
+const cvK=$('cvK'),gK=cvK.getContext('2d');
+{let d=null;cvK.addEventListener('pointerdown',e=>{d=[e.clientX,e.clientY];cvK.setPointerCapture(e.pointerId);KS.auto=false});
+ cvK.addEventListener('pointermove',e=>{if(!d)return;KS.yaw-=(e.clientX-d[0])*.01;KS.pitch=Math.max(-.2,Math.min(1.45,KS.pitch+(e.clientY-d[1])*.01));d=[e.clientX,e.clientY]});
+ const up=()=>d=null;cvK.addEventListener('pointerup',up);cvK.addEventListener('pointercancel',up)}
+function drawK(now){const W=cvK.clientWidth,H=cvK.clientHeight,r=Math.min(2,devicePixelRatio||1);if(!W)return;
+  if(cvK.width!==Math.round(W*r)){cvK.width=Math.round(W*r);cvK.height=Math.round(H*r)}gK.setTransform(r,0,0,r,0,0);gK.clearRect(0,0,W,H);
+  if(KS.auto)KS.yaw+=.004;const sc=Math.min(W,H)/11.5,cy=Math.cos(KS.yaw),sy=Math.sin(KS.yaw),cp=Math.cos(KS.pitch),sp=Math.sin(KS.pitch);
+  const zc=(KS.mode==='sc'?2:2*Math.sqrt(2/3))*(KS.layers-1)/2;let dz=0;
+  if(KS.drop){const e=Math.min(1,(now-KS.drop.t0)/700);dz=4*(1-e)*(1-e);if(e>=1)KS.drop=null}
+  const pr=BL.map(b=>{const z=b[2]-zc+(KS.drop&&b[4]===KS.drop.z?dz:0),xr=b[0]*cy-b[1]*sy,yr=b[0]*sy+b[1]*cy,u=z*cp+yr*sp,d=yr*cp-z*sp,f=12/(12+d);
+    return{x:W/2+xr*sc*f,y:H/2-u*sc*f+10,r:sc*f*.98,d,c:KS.mode==='sc'?(b[4]%2?LCOL[1]:LCOL[0]):LCOL[b[3]]}}).sort((a,b)=>b.d-a.d);
+  for(const s of pr){gK.beginPath();gK.arc(s.x,s.y,s.r,0,2*PI);gK.fillStyle=s.c;gK.fill();
+    let gr=gK.createRadialGradient(s.x-s.r*.35,s.y-s.r*.4,s.r*.05,s.x-s.r*.2,s.y-s.r*.2,s.r*.75);gr.addColorStop(0,'rgba(255,255,255,.75)');gr.addColorStop(1,'rgba(255,255,255,0)');gK.fillStyle=gr;gK.fill();
+    gr=gK.createRadialGradient(s.x,s.y,s.r*.55,s.x,s.y,s.r);gr.addColorStop(0,'rgba(10,14,22,0)');gr.addColorStop(1,'rgba(10,14,22,.55)');gK.fillStyle=gr;gK.fill()}}
+
+/* ---- pestañas y bucle ---- */
+const TABS=['teoria','vertice','mosaicos','kepler'];
+function go(name,push=true){if(!TABS.includes(name))name='teoria';
+  TABS.forEach(n=>{$('p-'+n).hidden=n!==name;document.querySelector(`[data-tab="${n}"]`).setAttribute('aria-selected',n===name)});
+  if(push&&location.hash!=='#'+name)try{history.replaceState(null,'','#'+name)}catch(e){}}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>go(b.dataset.tab));
+addEventListener('hashchange',()=>go(location.hash.slice(1),false));
+addEventListener('keydown',e=>{if($('p-teoria').hidden)return;if(e.key==='ArrowRight')$('nextT').click();if(e.key==='ArrowLeft')$('prevT').click()});
+stepT();renderV();startB(4);renderB();renderD();renderKUI();go(location.hash.slice(1)||'teoria',false);
+function loop(now){try{if(!$('p-teoria').hidden)drawT(now);if(!$('p-kepler').hidden){drawK(now);drawD(now)}}catch(err){console.error(err)}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
